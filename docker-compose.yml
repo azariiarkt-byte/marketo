@@ -1,0 +1,288 @@
+x-nest-env: &nest-common-env
+  REDIS_URL: redis://redis:6379
+  CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-changeme}
+  CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-changeme}
+  CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-changeme}
+  JWT_SECRET: ${JWT_SECRET:-changeme_local_dev_only}
+
+services:
+  # ---------- Infrastructure partagée ----------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marketo
+      POSTGRES_PASSWORD: marketo
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Optionnel : interface web pour inspecter les 6 bases Postgres
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+
+  # ---------- Microservices NestJS ----------
+  auth-service:
+    build: ./services/auth-service
+    restart: unless-stopped
+    env_file: ./services/auth-service/.env
+    environment:
+      <<: *nest-common-env
+      AUTH_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/auth_service?schema=public
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./services/auth-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3001/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  catalogue-service:
+    build: ./services/catalogue-service
+    restart: unless-stopped
+    env_file: ./services/catalogue-service/.env
+    environment:
+      <<: *nest-common-env
+      CATALOGUE_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/catalogue_service?schema=public
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./services/catalogue-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3002/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  orders-service:
+    build: ./services/orders-service
+    restart: unless-stopped
+    env_file: ./services/orders-service/.env
+    environment:
+      <<: *nest-common-env
+      ORDERS_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/orders_service?schema=public
+    ports:
+      - "3003:3003"
+    volumes:
+      - ./services/orders-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3003/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  payment-service:
+    build: ./services/payment-service
+    restart: unless-stopped
+    env_file: ./services/payment-service/.env
+    environment:
+      <<: *nest-common-env
+      PAYMENT_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/payment_service?schema=public
+    ports:
+      - "3004:3004"
+    volumes:
+      - ./services/payment-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3004/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  chat-service:
+    build: ./services/chat-service
+    restart: unless-stopped
+    env_file: ./services/chat-service/.env
+    environment:
+      <<: *nest-common-env
+      CHAT_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/chat_service?schema=public
+    ports:
+      - "3005:3005"
+    volumes:
+      - ./services/chat-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3005/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  notification-service:
+    build: ./services/notification-service
+    restart: unless-stopped
+    env_file: ./services/notification-service/.env
+    environment:
+      <<: *nest-common-env
+      NOTIFICATION_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/notification_service?schema=public
+    ports:
+      - "3006:3006"
+    volumes:
+      - ./services/notification-service:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:3006/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ---------- Gateway GraphQL ----------
+  gateway:
+    build: ./services/gateway
+    restart: unless-stopped
+    env_file: ./services/gateway/.env
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./services/gateway:/app
+      - /app/node_modules
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      catalogue-service:
+        condition: service_healthy
+      orders-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      chat-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://localhost:4000/health'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ---------- Apps Next.js ----------
+  web-buyer:
+    build: ./apps/web-buyer
+    restart: unless-stopped
+    env_file: ./apps/web-buyer/.env
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/web-buyer:/app
+      - /app/node_modules
+    depends_on:
+      - gateway
+
+  web-seller:
+    build: ./apps/web-seller
+    restart: unless-stopped
+    env_file: ./apps/web-seller/.env
+    ports:
+      - "3010:3010"
+    volumes:
+      - ./apps/web-seller:/app
+      - /app/node_modules
+    depends_on:
+      - gateway
+
+  web-admin:
+    build: ./apps/web-admin
+    restart: unless-stopped
+    env_file: ./apps/web-admin/.env
+    ports:
+      - "3011:3011"
+    volumes:
+      - ./apps/web-admin:/app
+      - /app/node_modules
+    depends_on:
+      - gateway
+
+volumes:
+  postgres_data:

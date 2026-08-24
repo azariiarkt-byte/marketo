@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CATALOGUE_DATABASE_URL")
+}
+
+enum ProductStatus {
+  DRAFT
+  PENDING     // en attente de modération (comme "Sac à main" en attente sur le dashboard)
+  ACTIVE
+  SUSPENDED
+  SOLD_OUT
+  ARCHIVED
+}
+
+enum ReportReason {
+  COUNTERFEIT       // produit contrefait
+  MISLEADING_PRICE  // prix trompeur
+  INAPPROPRIATE     // contenu inapproprié
+  PROHIBITED_ITEM
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model Category {
+  id          String     @id @default(uuid())
+  name        String
+  slug        String     @unique
+  icon        String?
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryTree")
+
+  products    Product[]
+
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([parentId])
+}
+
+model Product {
+  id            String         @id @default(uuid())
+
+  // Pas de FK vers auth-service (bases séparées) : on garde juste l'id
+  sellerId      String
+  storeId       String
+
+  title         String
+  description   String
+  price         Decimal        @db.Decimal(12, 2)
+  compareAtPrice Decimal?      @db.Decimal(12, 2) // prix barré (ex: MacBook 500 000 -> 450 000)
+  currency      String         @default("MGA")
+  stock         Int            @default(1)
+
+  status        ProductStatus  @default(DRAFT)
+  // Retour laissé par un admin en cas de rejet/suspension — affiché au vendeur
+  // pour qu'il sache quoi corriger avant de republier.
+  moderationNote String?
+
+  categoryId    String
+  category      Category       @relation(fields: [categoryId], references: [id])
+
+  images        ProductImage[]
+  reviews       Review[]
+  reports       Report[]
+
+  viewsCount    Int            @default(0)
+  contactsCount Int            @default(0)
+
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([sellerId])
+  @@index([storeId])
+  @@index([status])
+  @@index([categoryId])
+}
+
+// Chaque image produit stockée sur Cloudinary
+model ProductImage {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  url        String
+  publicId   String   // identifiant Cloudinary, nécessaire pour la suppression/transformation
+  width      Int?
+  height     Int?
+  position   Int      @default(0) // ordre d'affichage dans la galerie
+
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  buyerId     String   // id user depuis auth-service
+  orderId     String?  // id commande depuis orders-service (achat vérifié)
+
+  rating      Int      // 1 à 5
+  comment     String?
+
+  // Photos jointes à l'avis, stockées sur Cloudinary
+  images      ReviewImage[]
+
+  createdAt   DateTime @default(now())
+
+  @@index([productId])
+  @@index([buyerId])
+}
+
+model ReviewImage {
+  id         String   @id @default(uuid())
+  reviewId   String
+  review     Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  url        String
+  publicId   String
+
+  @@index([reviewId])
+}
+
+model Report {
+  id           String        @id @default(uuid())
+  productId    String
+  product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  reportedBy   String        // id user
+  reason       ReportReason
+  details      String?
+
+  status       ReportStatus  @default(OPEN)
+  resolvedBy   String?
+  resolvedAt   DateTime?
+
+  createdAt    DateTime      @default(now())
+
+  @@index([productId])
+  @@index([status])
+}

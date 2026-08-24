@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("AUTH_DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id                String              @id @default(uuid())
+  email             String              @unique
+  phone             String              @unique // format E.164, ex: +261341234567
+  passwordHash      String
+  firstName         String
+  lastName          String
+  role              Role                @default(BUYER)
+  status            AccountStatus       @default(ACTIVE)
+
+  // Uniquement significatif pour role=ADMIN — un admin sans droit particulier
+  // n'a accès qu'aux écrans qui ne nécessitent aucune permission spécifique.
+  // Voir AdminPermission dans le schéma GraphQL pour les valeurs possibles.
+  adminPermissions  String[]            @default([])
+
+  // Avatar stocké sur Cloudinary
+  avatarUrl         String?
+  avatarPublicId    String?
+
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+
+  store             Store?
+  refreshTokens     RefreshToken[]
+  verificationDocs  VerificationDocument[]
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([role])
+  @@index([status])
+}
+
+// Profil boutique, uniquement pour les vendeurs (role = SELLER)
+model Store {
+  id                  String              @id @default(uuid())
+  userId              String              @unique
+  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name                String
+  slug                String              @unique
+  description         String?
+
+  // Logo boutique stocké sur Cloudinary
+  logoUrl             String?
+  logoPublicId         String?
+
+  verificationStatus  VerificationStatus  @default(UNVERIFIED)
+  verifiedAt          DateTime?
+  // Retour laissé par un admin en cas de rejet — affiché au vendeur pour qu'il
+  // sache quoi corriger avant de redemander une vérification.
+  verificationNote    String?
+
+  // Dénormalisé pour affichage rapide dashboard (recalculé via events depuis catalogue/review service)
+  averageRating       Float               @default(0)
+  totalReviews        Int                 @default(0)
+
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@index([verificationStatus])
+}
+
+// Documents KYC (CIN, photo boutique, etc.) uploadés sur Cloudinary
+model VerificationDocument {
+  id           String              @id @default(uuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type         String              // "CIN_RECTO", "CIN_VERSO", "SELFIE", "PROOF_OF_ADDRESS"
+  fileUrl      String
+  filePublicId String
+
+  status       VerificationStatus  @default(PENDING)
+  reviewedBy   String?             // userId d'un admin
+  reviewedAt   DateTime?
+  rejectReason String?
+
+  createdAt    DateTime            @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash  String   @unique
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}

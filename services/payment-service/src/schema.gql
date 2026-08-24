@@ -1,0 +1,67 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+input InitiatePaymentInput {
+  amount: Float!
+  orderId: ID!
+  payerPhone: String
+  provider: PaymentProvider!
+  sellerId: ID!
+}
+
+type Mutation {
+  initiatePayment(input: InitiatePaymentInput!): Payment!
+  refundPayment(id: ID!, reason: String!): Payment!
+}
+
+type Order {
+  id: ID!
+}
+
+type Payment {
+  amount: Float!
+  buyer: User!
+  checkoutUrl: String
+  completedAt: DateTime
+  currency: String!
+  failureReason: String
+  id: ID!
+  initiatedAt: DateTime!
+  order: Order!
+  provider: PaymentProvider!
+  providerReference: String
+  seller: User!
+  status: PaymentStatus!
+}
+
+enum PaymentProvider {
+  AIRTEL_MONEY
+  CARD
+  CASH_ON_DELIVERY
+  MVOLA
+  ORANGE_MONEY
+}
+
+enum PaymentStatus {
+  FAILED
+  PENDING
+  PROCESSING
+  REFUNDED
+  SUCCEEDED
+}
+
+type Query {
+  adminPayments(provider: PaymentProvider, status: PaymentStatus): [Payment!]!
+  payment(id: ID!): Payment
+  paymentByOrder(orderId: ID!): Payment
+}
+
+type User {
+  id: ID!
+}

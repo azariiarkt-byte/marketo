@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("NOTIFICATION_DATABASE_URL")
+}
+
+enum NotificationType {
+  NEW_MESSAGE
+  NEW_ORDER
+  ORDER_STATUS_CHANGED
+  NEW_REVIEW
+  PRODUCT_REPORTED
+  PAYMENT_RECEIVED
+  ACCOUNT_VERIFIED
+  SYSTEM
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH        // Firebase Cloud Messaging
+  EMAIL
+  SMS
+}
+
+model Notification {
+  id          String              @id @default(uuid())
+  userId      String              // destinataire, id depuis auth-service
+
+  type        NotificationType
+  title       String
+  body        String
+
+  // Lien vers la ressource concernée (commande, produit, conversation...)
+  entityType  String?             // "ORDER", "PRODUCT", "CONVERSATION"
+  entityId    String?
+
+  readAt      DateTime?
+
+  createdAt   DateTime            @default(now())
+
+  @@index([userId])
+  @@index([userId, readAt])
+}
+
+// Historique d'envoi par canal (utile pour debug retries push/email/sms)
+model NotificationDelivery {
+  id              String               @id @default(uuid())
+  notificationId  String
+
+  channel         NotificationChannel
+  status          String               // "SENT", "FAILED", "SKIPPED"
+  errorMessage    String?
+
+  sentAt          DateTime?
+  createdAt       DateTime             @default(now())
+
+  @@index([notificationId])
+}
+
+model NotificationPreference {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+
+  newMessage     Boolean  @default(true)
+  newOrder       Boolean  @default(true)
+  orderUpdates   Boolean  @default(true)
+  promotions     Boolean  @default(true)
+
+  pushEnabled    Boolean  @default(true)
+  emailEnabled   Boolean  @default(true)
+  smsEnabled     Boolean  @default(false)
+
+  updatedAt      DateTime @updatedAt
+}

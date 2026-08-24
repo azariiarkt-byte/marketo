@@ -1,0 +1,154 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+enum AccountStatus {
+  ACTIVE
+  BANNED
+  SUSPENDED
+}
+
+enum AdminPermission {
+  MANAGE_CATEGORIES
+  MANAGE_PAYMENTS
+  MANAGE_USERS
+  MODERATE_CONTENT
+  VERIFY_KYC
+}
+
+type AuthPayload {
+  accessToken: String!
+  refreshToken: String!
+  user: User!
+}
+
+input CreateStoreInput {
+  description: String
+  name: String!
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+input LoginInput {
+  email: String!
+  password: String!
+}
+
+type Mutation {
+  approveVerificationDocument(id: ID!): VerificationDocument!
+  createStore(input: CreateStoreInput!): AuthPayload!
+  login(input: LoginInput!): AuthPayload!
+  logout(input: RefreshTokenInput!): Boolean!
+  logoutAllDevices: Boolean!
+  refreshAccessToken(input: RefreshTokenInput!): AuthPayload!
+  register(input: RegisterInput!): AuthPayload!
+  rejectStore(id: ID!, input: RejectStoreInput!): Store!
+  rejectVerificationDocument(id: ID!, input: RejectDocumentInput!): VerificationDocument!
+  updateAdminPermissions(permissions: [AdminPermission!]!, userId: ID!): User!
+  updateUserRole(input: UpdateUserRoleInput!, userId: ID!): User!
+  updateUserStatus(input: UpdateUserStatusInput!, userId: ID!): User!
+  verifyStore(id: ID!): Store!
+}
+
+type Query {
+  adminPendingDocuments: [VerificationDocument!]!
+  adminPendingStores: [Store!]!
+  adminUserStats: UserStatsType!
+  adminUsers(search: String): [User!]!
+  me: User!
+  myVerificationDocuments: [VerificationDocument!]!
+  store(id: ID!): Store
+  storeBySlug(slug: String!): Store
+  user(id: ID!): User
+}
+
+input RefreshTokenInput {
+  refreshToken: String!
+}
+
+input RegisterInput {
+  email: String!
+  firstName: String!
+  lastName: String!
+  password: String!
+  phone: String!
+  role: UserRole! = BUYER
+}
+
+input RejectDocumentInput {
+  reason: String!
+}
+
+input RejectStoreInput {
+  reason: String!
+}
+
+type Store {
+  averageRating: Float!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  logoUrl: String
+  name: String!
+  owner: User!
+  slug: String!
+  totalReviews: Float!
+  verificationNote: String
+  verificationStatus: String!
+}
+
+input UpdateUserRoleInput {
+  role: UserRole!
+}
+
+input UpdateUserStatusInput {
+  status: AccountStatus!
+}
+
+type User {
+  adminPermissions: [AdminPermission!]!
+  avatarUrl: String
+  createdAt: DateTime!
+  email: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  phone: String!
+  role: UserRole!
+  status: AccountStatus!
+  store: Store
+}
+
+enum UserRole {
+  ADMIN
+  BUYER
+  SELLER
+}
+
+type UserStatsType {
+  pendingStoreVerifications: Int!
+  totalBuyers: Int!
+  totalSellers: Int!
+  totalUsers: Int!
+  verifiedStores: Int!
+}
+
+type VerificationDocument {
+  createdAt: DateTime!
+  fileUrl: String!
+  id: ID!
+  owner: User!
+  rejectReason: String
+  status: String!
+  type: VerificationDocumentType!
+}
+
+enum VerificationDocumentType {
+  CIN_RECTO
+  CIN_VERSO
+  PROOF_OF_ADDRESS
+  SELFIE
+}

@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PAYMENT_DATABASE_URL")
+}
+
+enum PaymentProvider {
+  ORANGE_MONEY
+  MVOLA
+  AIRTEL_MONEY
+  CARD
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+model Payment {
+  id            String          @id @default(uuid())
+  orderId       String          @unique // id commande depuis orders-service
+
+  buyerId       String
+  sellerId      String
+
+  provider      PaymentProvider
+  status        PaymentStatus   @default(PENDING)
+
+  amount        Decimal         @db.Decimal(12, 2)
+  currency      String          @default("MGA")
+
+  // Référence renvoyée par l'opérateur mobile money (Orange/Mvola/Airtel) ou le PSP carte
+  providerReference String?
+  providerRawPayload Json?      // payload brut du webhook, utile pour debug/litiges
+
+  // Uniquement rempli pour Orange Money (flux redirection) : URL vers laquelle
+  // rediriger le client pour saisir son code. Mvola/Airtel poussent un USSD
+  // direct sur le téléphone du payeur, pas d'URL.
+  checkoutUrl   String?
+
+  // Secret renvoyé par Orange Money à l'initiation, à comparer avec celui reçu
+  // dans le webhook pour vérifier qu'il vient bien d'Orange (Mvola/Airtel n'ont
+  // pas ce mécanisme — voir la vérification par rappel API dans payment.service.ts)
+  notifToken    String?
+
+  failureReason String?
+  // Motif saisi par l'admin lors d'un remboursement manuel (voir refundPayment)
+  refundReason  String?
+  refundedBy    String? // userId de l'admin ayant déclenché le remboursement
+
+  transactions  Transaction[]
+
+  initiatedAt   DateTime        @default(now())
+  completedAt   DateTime?
+
+  @@index([orderId])
+  @@index([status])
+  @@index([provider])
+}
+
+// Historique des tentatives / webhooks reçus pour un paiement (idempotence, audit)
+model Transaction {
+  id           String    @id @default(uuid())
+  paymentId    String
+  payment      Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  type         String    // "INITIATION", "WEBHOOK_CALLBACK", "RETRY", "REFUND"
+  status       PaymentStatus
+  rawPayload   Json?
+
+  createdAt    DateTime  @default(now())
+
+  @@index([paymentId])
+}
+
+// Reversement des fonds au vendeur après livraison confirmée
+model Payout {
+  id            String        @id @default(uuid())
+  sellerId      String
+  storeId       String
+
+  amount        Decimal       @db.Decimal(12, 2)
+  currency      String        @default("MGA")
+
+  status        PayoutStatus  @default(PENDING)
+  provider      PaymentProvider
+  destinationAccount String  // numéro Mobile Money ou IBAN du vendeur
+
+  // Liste des ids de commandes couvertes par ce reversement
+  orderIds      String[]
+
+  processedAt   DateTime?
+  failureReason String?
+
+  createdAt     DateTime      @default(now())
+
+  @@index([sellerId])
+  @@index([status])
+}
