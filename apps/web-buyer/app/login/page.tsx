@@ -73,7 +73,11 @@ export default function LoginPage() {
             {submitting ? 'Connexion…' : 'Se connecter'}
           </button>
 
-          <Link href="/" className="text-center text-sm text-gray-500 hover:text-gray-700">
+          <Link href="/register" className="text-center text-sm text-gray-500 hover:text-gray-700">
+            Pas encore de compte ? S'inscrire
+          </Link>
+
+          <Link href="/" className="text-center text-xs text-gray-400 hover:text-gray-600">
             Continuer sans se connecter
           </Link>
         </form>

@@ -17,6 +17,13 @@ interface AuthContextValue {
   accessToken: string | null;
   loading: boolean; // vrai pendant la tentative de reconnexion silencieuse au chargement
   login: (email: string, password: string) => Promise<void>;
+  register: (input: {
+    email: string;
+    phone: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   // Exposé pour que le client GraphQL (voir lib/graphql/client.ts) puisse rafraîchir
   // lui-même l'access token quand une requête reçoit un 401.
@@ -87,6 +94,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(data.accessToken);
   }, []);
 
+  const register = useCallback(
+    async (input: { email: string; phone: string; password: string; firstName: string; lastName: string }) => {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? 'Échec de la création du compte');
+      }
+      const data = await res.json();
+      setUser(data.user);
+      setAccessToken(data.accessToken);
+    },
+    [],
+  );
+
   const logout = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
@@ -94,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, loading, login, logout, refreshAccessToken }}>
+    <AuthContext.Provider value={{ user, accessToken, loading, login, register, logout, refreshAccessToken }}>
       {children}
     </AuthContext.Provider>
   );
