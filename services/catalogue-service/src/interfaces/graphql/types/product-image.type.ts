@@ -6,7 +6,7 @@ export class ProductImageType {
   id: string;
 
   @Field()
-  url: string; // URL Cloudinary optimisée, prête à afficher
+  url: string; // URL absolue (servie localement par catalogue-service sous /uploads), prête à afficher
 
   @Field(() => Int, { nullable: true })
   width?: number;

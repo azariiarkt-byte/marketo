@@ -1,0 +1,12 @@
+# Force les fins de ligne LF pour tout ce qui est exécuté par un shell Linux
+# dans les conteneurs Docker. Sur Windows, git peut sinon convertir ces
+# fichiers en CRLF (core.autocrlf=true), ce qui casse silencieusement les
+# scripts shell (heredocs, shebang) exécutés dans les conteneurs Linux —
+# c'est exactement ce qui empêchait la création des bases Postgres.
+* text=auto eol=lf
+
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.prisma text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

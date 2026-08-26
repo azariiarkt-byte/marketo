@@ -1,6 +1,8 @@
 # Marketo — Architecture microservices
 
-Marketplace multi-vendeurs pour Madagascar : NestJS (clean architecture) + GraphQL fédéré + Redis + PostgreSQL + Next.js, images sur Cloudinary.
+Marketplace multi-vendeurs pour Madagascar : NestJS (clean architecture) + GraphQL fédéré + Redis + PostgreSQL + Next.js, images en stockage local (voir note ci-dessous).
+
+> **Note (mise à jour)** : ce projet utilisait initialement Cloudinary pour les images. Il a été migré vers un **stockage local sur disque** (`auth-service` et `catalogue-service` écrivent les fichiers dans un volume Docker et les servent eux-mêmes sous `/uploads/*`) — voir `libs/shared-local-storage/`. Aucune clé d'API externe n'est donc nécessaire pour lancer le projet en local. Deux bugs qui empêchaient le premier lancement ont aussi été corrigés : des fins de ligne Windows (CRLF) dans `infra/postgres/init-multiple-dbs.sh` qui empêchaient la création des 6 bases Postgres, et l'absence des fichiers `.env` (seuls les `.env.example` étaient fournis).
 
 ## Structure
 
@@ -9,7 +11,7 @@ marketo/
 ├── docker-compose.yml
 ├── infra/postgres/            # script de création des 6 bases au démarrage
 ├── libs/
-│   └── shared-cloudinary/     # service d'upload/suppression d'images Cloudinary
+│   └── shared-local-storage/  # service de référence upload/suppression de fichiers en local (copié dans chaque service qui en a besoin)
 ├── services/
 │   ├── gateway/                # Apollo Gateway (fédération à activer, voir plus bas)
 │   ├── auth-service/            # Users, Store, KYC — Prisma + clean architecture
@@ -30,7 +32,7 @@ Chaque microservice suit la même architecture interne (voir `src/` de n'importe
 src/
 ├── domain/          # entités + interfaces repository, zéro dépendance
 ├── application/     # use-cases
-├── infrastructure/  # implémentations (Prisma, Redis, Cloudinary)
+├── infrastructure/  # implémentations (Prisma, Redis, stockage local)
 └── interfaces/      # resolvers GraphQL, controllers REST
 ```
 
@@ -39,37 +41,53 @@ src/
 **Prérequis** : Docker + Docker Compose.
 
 ```bash
-# 1. Copier les fichiers d'environnement
+# 1. Copier les fichiers d'environnement (déjà fait dans cette archive : les
+# .env sont fournis avec des valeurs de dev par défaut, tu peux passer direct à l'étape 2)
 cp .env.example .env
 for d in services/*/ apps/*/; do cp "$d/.env.example" "$d/.env" 2>/dev/null; done
 
-# 2. Renseigner tes vraies clés Cloudinary dans .env (cloud_name, api_key, api_secret)
-#    → https://console.cloudinary.com/settings/api-keys
-
-# 3. Lancer toute la stack
+# 2. Lancer toute la stack — aucune clé externe requise pour le stockage des
+# images (stockage local, plus de Cloudinary). Optionnel : renseigner de vraies
+# clés Mobile Money (ORANGE_MONEY_*/MVOLA_*/AIRTEL_*) dans services/payment-service/.env
+# si tu veux tester un vrai paiement — sinon initiatePayment échoue proprement.
 docker-compose up --build
 ```
 
 Ça démarre :
 
-- Postgres (6 bases créées automatiquement) sur `:5432`
+- Postgres (6 bases créées automatiquement au premier démarrage par `infra/postgres/init-multiple-dbs.sh`) sur `:5432`
 - Redis sur `:6379`
 - Adminer (inspection DB) sur http://localhost:8080
-- Les 6 microservices sur `:3001` à `:3006` (chacun avec `/health`)
+- Les 6 microservices sur `:3001` à `:3006` (chacun avec `/health`) — les migrations Prisma de chacun s'appliquent **automatiquement** au démarrage du conteneur (`prisma migrate deploy`, voir leur `Dockerfile`), pas besoin de les lancer à la main
 - La gateway sur http://localhost:4000
 - Les 3 apps Next.js sur `:3000`, `:3010`, `:3011`
 
-## Première migration Prisma (à faire une fois les containers up)
-
-Pour chaque service, dans un terminal séparé :
+**Vérifier que la chaîne Postgres ↔ back fonctionne** :
 
 ```bash
-docker-compose exec auth-service npx prisma migrate dev --name init
-docker-compose exec catalogue-service npx prisma migrate dev --name init
-docker-compose exec orders-service npx prisma migrate dev --name init
-docker-compose exec payment-service npx prisma migrate dev --name init
-docker-compose exec chat-service npx prisma migrate dev --name init
-docker-compose exec notification-service npx prisma migrate dev --name init
+# Les 6 bases doivent apparaître (sinon le script d'init a un problème)
+docker-compose exec postgres psql -U marketo -c "\l"
+
+# Chaque service doit répondre "ok"
+curl http://localhost:3001/health
+curl http://localhost:3002/health
+# ... etc pour 3003 à 3006 et 4000 (gateway)
+
+# Les migrations de chaque service doivent être marquées "appliquée"
+docker-compose exec auth-service npx prisma migrate status
+```
+
+Si `docker-compose logs postgres` montre une erreur autour de `init-multiple-dbs.sh` au tout premier démarrage, c'est généralement un problème de fins de ligne (CRLF au lieu de LF) réintroduit par un éditeur Windows — voir `.gitattributes` à la racine, qui force le LF sur ce fichier.
+
+## Migrations Prisma
+
+Les migrations existent déjà dans `prisma/migrations/` de chaque service et **s'appliquent automatiquement** au démarrage de chaque conteneur (`npx prisma migrate deploy` dans le `Dockerfile` de chaque service, avant `npm run start:dev`). Tu n'as donc rien à lancer manuellement après `docker-compose up --build`.
+
+Si tu modifies un `schema.prisma` toi-même et veux générer une nouvelle migration :
+
+```bash
+docker-compose exec auth-service npx prisma migrate dev --name ma-nouvelle-migration
+# idem pour catalogue-service / orders-service / payment-service / chat-service / notification-service
 ```
 
 ## État actuel — ce qui est fait / ce qui reste
@@ -78,7 +96,7 @@ docker-compose exec notification-service npx prisma migrate dev --name init
 
 - Schémas Prisma complets des 6 services
 - Squelette NestJS bootable (health check) pour chaque service
-- Service Cloudinary partagé (upload, suppression, URL optimisée)
+- Service de stockage local partagé (upload, suppression — voir `libs/shared-local-storage/`)
 - Docker Compose complet, une base Postgres par service (images `node:20-slim` + openssl, compatibles Prisma)
 - Squelette Next.js pour les 3 apps
 - **Schéma GraphQL fédéré (Apollo Federation 2, code-first)** :
@@ -136,7 +154,7 @@ docker-compose exec notification-service npx prisma migrate dev --name init
     - `/annonces/[id]` : édition (`updateProduct`, vérifie côté serveur que l'annonce appartient bien au vendeur connecté) + upload/suppression de photos
     - **Ajouts backend nécessaires** dans `catalogue-service` :
       - `updateProduct`/`archiveProduct` (n'existaient pas) — modifier une annonce déjà `ACTIVE`/`SUSPENDED` la repasse automatiquement en `PENDING` (évite qu'un vendeur modifie discrètement une annonce déjà validée par un admin) ; pas de suppression définitive, seulement un archivage (une commande passée référence toujours son produit par snapshot, mais autant garder l'annonce elle-même consultable)
-      - **Upload d'images enfin branché** : le service Cloudinary partagé (créé au tout début, jamais utilisé jusqu'ici) est copié dans `catalogue-service/src/infrastructure/cloudinary/` et exposé via un **controller REST** dédié (`POST/DELETE /products/:id/images`, multipart) — volontairement en dehors du schéma GraphQL fédéré, qui gère mal les fichiers binaires sans plugin supplémentaire
+      - **Upload d'images enfin branché** : le service de stockage local partagé (créé à l'origine pour Cloudinary, migré depuis vers du stockage disque — voir note en tête de README) est copié dans `catalogue-service/src/infrastructure/local-storage/` et exposé via un **controller REST** dédié (`POST/DELETE /products/:id/images`, multipart) — volontairement en dehors du schéma GraphQL fédéré, qui gère mal les fichiers binaires sans plugin supplémentaire
       - `HttpAuthGuard` : même vérification JWT que `GqlAuthGuard`, adaptée au contexte HTTP classique (l'upload ne passe pas par GraphQL donc pas par le contexte `GqlExecutionContext`)
       - Le client Next.js appelle ce endpoint **directement sur `catalogue-service`**, pas via la gateway (`NEXT_PUBLIC_CATALOGUE_SERVICE_URL`), avec la même logique de retry-sur-401 que le client GraphQL
   - **`web-admin`** (`/`) : dashboard admin — stats plateforme (utilisateurs, boutiques vérifiées, annonces, signalements) obtenues en **une seule requête GraphQL qui compose `auth-service` et `catalogue-service`** via la fédération (`adminUserStats` + `adminProductStats`, tous deux protégés `@Roles('ADMIN')`)
@@ -144,7 +162,7 @@ docker-compose exec notification-service npx prisma migrate dev --name init
     - `/annonces` : file des annonces `PENDING` — approuver (`ACTIVE`) ou rejeter avec un motif visible par le vendeur (`SUSPENDED` + `moderationNote`)
     - `/signalements` : signalements ouverts, avec l'option de suspendre l'annonce directement en même temps que la résolution (`alsoSuspendProduct`), ou de résoudre/ignorer sans y toucher
     - `/verifications` : deux sections — **documents KYC** (CIN recto/verso, selfie, justificatif de domicile) approuvables/rejetables individuellement avec aperçu image, et **boutiques** `UNVERIFIED`/`PENDING` vérifiables/rejetables avec motif. Les deux restent des actions manuelles séparées (voir "reste à faire")
-    - **Ajouts backend nécessaires** dans `auth-service` : `VerificationDocument` n'était qu'un modèle Prisma sans aucune exposition GraphQL ni endpoint d'upload — ajout du controller REST (`POST /verification-documents`, multipart, remplace le document existant du même type plutôt que d'empiler), des queries `myVerificationDocuments`/`adminPendingDocuments`, et des mutations `approve`/`rejectVerificationDocument`. Cloudinary et `HttpAuthGuard` copiés depuis `catalogue-service` (même pattern que pour les photos produit)
+    - **Ajouts backend nécessaires** dans `auth-service` : `VerificationDocument` n'était qu'un modèle Prisma sans aucune exposition GraphQL ni endpoint d'upload — ajout du controller REST (`POST /verification-documents`, multipart, remplace le document existant du même type plutôt que d'empiler), des queries `myVerificationDocuments`/`adminPendingDocuments`, et des mutations `approve`/`rejectVerificationDocument`. Service de stockage local et `HttpAuthGuard` copiés depuis `catalogue-service` (même pattern que pour les photos produit)
     - **Côté vendeur** (`web-seller`) : nouvel écran `/verification` pour envoyer les 4 documents, avec statut et motif de rejet affichés — "Boutique" dans la sidebar y mène désormais (c'était un lien désactivé)
   - **`web-admin` — utilisateurs, catégories, transactions** :
     - `/utilisateurs` : liste (recherche par nom/email), changement de rôle et de statut de compte (`ACTIVE`/`SUSPENDED`/`BANNED`) par menu déroulant inline, et gestion des **permissions fines** pour les comptes ADMIN (voir plus bas)
@@ -188,28 +206,17 @@ docker-compose exec notification-service npx prisma migrate dev --name init
   - Le flux reste : mutation GraphQL `sendMessage` écrit en base (source de vérité) → le resolver appelle ensuite `chatGateway.broadcastNewMessage(...)` pour notifier les clients connectés. Le WebSocket ne fait que notifier, il n'écrit jamais directement en base
   - Événements émis : `message:new` (room conversation), `conversation:unread` et `conversation:new` (room utilisateur)
 
-**Point d'architecture à noter** : le code de `src/common/auth/` est **dupliqué** (à l'identique) dans les 6 services plutôt que partagé via un package — chaque service build dans son propre contexte Docker isolé (`./services/<nom>`), donc `/libs` n'est pas accessible au moment du build. Passer à un vrai partage (npm workspaces + contexte Docker élargi à la racine) est possible plus tard si la duplication devient gênante, mais ajoute de la complexité de build pour un gain marginal à ce stade. Note : `libs/shared-cloudinary` a le même statut — pas encore copié dans un service, à faire quand l'upload d'images sera branché.
+**Point d'architecture à noter** : le code de `src/common/auth/` est **dupliqué** (à l'identique) dans les 6 services plutôt que partagé via un package — chaque service build dans son propre contexte Docker isolé (`./services/<nom>`), donc `/libs` n'est pas accessible au moment du build. Passer à un vrai partage (npm workspaces + contexte Docker élargi à la racine) est possible plus tard si la duplication devient gênante, mais ajoute de la complexité de build pour un gain marginal à ce stade. Note : `libs/shared-local-storage` a le même statut — copié à l'identique dans `auth-service` et `catalogue-service`, pas un vrai package partagé.
 
 **Reste à faire (prochaines étapes)** :
 
 - Vraies clés opérateur pour tester Mobile Money en conditions réelles (voir portails développeur Orange, Mvola, Airtel Africa) — le mécanisme de vérification des webhooks est en place, mais jamais testé contre un vrai callback opérateur (les schémas exacts de payload sont basés sur la doc publique, pas garantis à 100% identiques en prod)
 - Paiement par carte (`CARD`) : aucun PSP branché, la mutation refuse explicitement ce provider pour l'instant
-- Vraies clés Cloudinary pour tester l'upload d'images en conditions réelles (`CLOUDINARY_CLOUD_NAME`/`API_KEY`/`API_SECRET` sont des `changeme`)
 - Remboursement réel côté opérateur : `refundPayment` enregistre la décision et prévient `orders-service`, mais ne déclenche **aucun** reversement d'argent chez Orange/Mvola/Airtel — ces API de remboursement ne sont pas documentées de façon fiable publiquement, le reversement réel reste une opération manuelle
 - Auto-vérification de boutique quand tous les documents requis sont approuvés (aujourd'hui, vérifier les documents et vérifier la boutique restent deux actions manuelles séparées)
-- Accès signé/restreint pour les documents KYC sur Cloudinary (actuellement en URL publique comme les photos produit — acceptable pour le développement, mais des pièces d'identité mériteraient un accès plus contrôlé en prod)
+- Accès protégé pour les documents KYC (actuellement servis en statique public comme les photos produit, via `/uploads/kyc/...` — acceptable pour le développement, mais des pièces d'identité mériteraient un accès plus contrôlé en prod, ex: route authentifiée plutôt qu'un fichier statique public)
 - Badge "messages non lus" dans le header de `web-buyer` (l'icône Messages est reliée à `/messages`, mais sans compteur global — contrairement au panier qui a son contexte réactif dédié)
 - Explorer le schéma : chaque service expose son sous-schéma sur `http://localhost:<port>/graphql`, la gateway compose le tout sur `http://localhost:4000/graphql`
-
-**Après avoir dézippé, avant de relancer** : plusieurs schémas Prisma ont changé — pense à relancer les migrations :
-
-```bash
-docker-compose exec payment-service npx prisma migrate dev --name add-checkout-url-and-notif-token
-docker-compose exec catalogue-service npx prisma migrate dev --name add-moderation-note
-docker-compose exec auth-service npx prisma migrate dev --name add-verification-note
-docker-compose exec auth-service npx prisma migrate dev --name add-admin-permissions
-docker-compose exec payment-service npx prisma migrate dev --name add-refund-fields
-```
 
 **Créer le tout premier compte admin** (nécessaire pour accéder à `web-admin` — `updateUserRole` étant déjà réservé aux admins, personne ne peut promouvoir le premier) :
 
@@ -217,4 +224,4 @@ docker-compose exec payment-service npx prisma migrate dev --name add-refund-fie
 docker-compose exec auth-service npx prisma db seed
 ```
 
-Crée `admin@marketo.mg` / `changeme123` avec toutes les permissions (personnalisable via `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`/`SEED_ADMIN_PHONE` dans `.env`). À changer avant toute mise en prod, évidemment.
+Crée `admin@marketo.mg` / `changeme123` avec toutes les permissions (personnalisable via `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`/`SEED_ADMIN_PHONE` dans `.env`). À changer avant toute mise en prod, évidemment. **Note** : le `Dockerfile` d'`auth-service` lance déjà ce seed automatiquement à chaque démarrage du conteneur (`npx prisma db seed` après `migrate deploy`), donc c'est normalement déjà fait — cette commande sert surtout à re-seed manuellement si besoin (ex: après avoir vidé la base).

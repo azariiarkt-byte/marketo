@@ -1,8 +1,5 @@
 x-nest-env: &nest-common-env
   REDIS_URL: redis://redis:6379
-  CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-changeme}
-  CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-changeme}
-  CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-changeme}
   JWT_SECRET: ${JWT_SECRET:-changeme_local_dev_only}
 
 services:
@@ -52,11 +49,17 @@ services:
     environment:
       <<: *nest-common-env
       AUTH_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/auth_service?schema=public
+      # URL par laquelle le NAVIGATEUR joint ce service, utilisée pour construire
+      # les URLs absolues des fichiers uploadés localement (documents KYC).
+      PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:3001}
     ports:
       - "3001:3001"
     volumes:
       - ./services/auth-service:/app
       - /app/node_modules
+      # Fichiers uploadés (documents KYC) : volume nommé dédié, séparé du bind
+      # mount du code source, pour survivre aux redémarrages/rebuilds.
+      - auth_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,11 +83,17 @@ services:
     environment:
       <<: *nest-common-env
       CATALOGUE_DATABASE_URL: postgresql://marketo:marketo@postgres:5432/catalogue_service?schema=public
+      # URL par laquelle le NAVIGATEUR joint ce service, utilisée pour construire
+      # les URLs absolues des fichiers uploadés localement (photos produit).
+      PUBLIC_URL: ${CATALOGUE_PUBLIC_URL:-http://localhost:3002}
     ports:
       - "3002:3002"
     volumes:
       - ./services/catalogue-service:/app
       - /app/node_modules
+      # Fichiers uploadés (photos produit) : volume nommé dédié, séparé du bind
+      # mount du code source, pour survivre aux redémarrages/rebuilds.
+      - catalogue_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -286,3 +295,5 @@ services:
 
 volumes:
   postgres_data:
+  auth_uploads:
+  catalogue_uploads:

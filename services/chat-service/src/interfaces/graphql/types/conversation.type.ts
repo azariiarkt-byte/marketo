@@ -37,7 +37,7 @@ export class MessageObjectType {
   content?: string;
 
   @Field({ nullable: true })
-  imageUrl?: string; // URL Cloudinary si type = IMAGE
+  imageUrl?: string; // URL de l'image (stockage local) si type = IMAGE
 
   @Field()
   createdAt: Date;

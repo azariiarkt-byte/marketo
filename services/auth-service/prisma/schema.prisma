@@ -41,7 +41,7 @@ model User {
   // Voir AdminPermission dans le schéma GraphQL pour les valeurs possibles.
   adminPermissions  String[]            @default([])
 
-  // Avatar stocké sur Cloudinary
+  // Avatar stocké localement (voir local-storage.service.ts)
   avatarUrl         String?
   avatarPublicId    String?
 
@@ -69,7 +69,7 @@ model Store {
   slug                String              @unique
   description         String?
 
-  // Logo boutique stocké sur Cloudinary
+  // Logo boutique stocké localement (voir local-storage.service.ts)
   logoUrl             String?
   logoPublicId         String?
 
@@ -89,7 +89,7 @@ model Store {
   @@index([verificationStatus])
 }
 
-// Documents KYC (CIN, photo boutique, etc.) uploadés sur Cloudinary
+// Documents KYC (CIN, photo boutique, etc.) uploadés en stockage local
 model VerificationDocument {
   id           String              @id @default(uuid())
   userId       String

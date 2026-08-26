@@ -9,7 +9,7 @@ datasource db {
 
 enum MessageType {
   TEXT
-  IMAGE       // image envoyée dans le chat, stockée sur Cloudinary
+  IMAGE       // image envoyée dans le chat, stockée localement
   PRODUCT_LINK
   SYSTEM      // message auto ("Amina Traoré a rejoint la conversation")
 }
@@ -57,7 +57,7 @@ model Message {
   type            MessageType   @default(TEXT)
   content         String?       // texte du message (null si type = IMAGE seule)
 
-  // Si type = IMAGE, stockée sur Cloudinary
+  // Si type = IMAGE, stockée localement (voir local-storage.service.ts côté catalogue/auth)
   imageUrl        String?
   imagePublicId   String?
 

@@ -25,5 +25,5 @@ export class SendMessageInput {
   content?: string;
 
   @Field({ nullable: true })
-  imageUrl?: string; // déjà uploadée sur Cloudinary côté client avant l'envoi
+  imageUrl?: string; // déjà uploadée (stockage local) côté client avant l'envoi
 }

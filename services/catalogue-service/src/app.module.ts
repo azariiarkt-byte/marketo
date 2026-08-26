@@ -11,8 +11,7 @@ import { AdminStatsResolver } from './interfaces/graphql/admin-stats.resolver';
 import { AdminModerationResolver, ReportFieldsResolver } from './interfaces/graphql/admin-moderation.resolver';
 import { AdminCategoryResolver } from './interfaces/graphql/admin-category.resolver';
 import { ProductImageController } from './interfaces/rest/product-image.controller';
-import { CloudinaryProvider } from './infrastructure/cloudinary/cloudinary.config';
-import { CloudinaryService } from './infrastructure/cloudinary/cloudinary.service';
+import { LocalStorageService } from './infrastructure/local-storage/local-storage.service';
 
 @Module({
   imports: [
@@ -38,8 +37,7 @@ import { CloudinaryService } from './infrastructure/cloudinary/cloudinary.servic
     AdminModerationResolver,
     ReportFieldsResolver,
     AdminCategoryResolver,
-    CloudinaryProvider,
-    CloudinaryService,
+    LocalStorageService,
   ],
 })
 export class AppModule {}

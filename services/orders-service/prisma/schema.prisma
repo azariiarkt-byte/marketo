@@ -88,7 +88,7 @@ model OrderItem {
 
   productId   String
   productTitle String  // snapshot du titre au moment de l'achat
-  productImageUrl String? // snapshot de l'image Cloudinary principale
+  productImageUrl String? // snapshot de l'URL image (stockage local) principale
 
   quantity    Int
   unitPrice   Decimal  @db.Decimal(12, 2)

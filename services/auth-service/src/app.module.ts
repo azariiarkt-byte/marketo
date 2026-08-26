@@ -14,8 +14,7 @@ import { AdminModerationResolver } from './interfaces/graphql/admin-moderation.r
 import { VerificationDocumentResolver } from './interfaces/graphql/verification-document.resolver';
 import { AdminUserResolver } from './interfaces/graphql/admin-user.resolver';
 import { VerificationDocumentController } from './interfaces/rest/verification-document.controller';
-import { CloudinaryProvider } from './infrastructure/cloudinary/cloudinary.config';
-import { CloudinaryService } from './infrastructure/cloudinary/cloudinary.service';
+import { LocalStorageService } from './infrastructure/local-storage/local-storage.service';
 
 @Module({
   imports: [
@@ -44,8 +43,7 @@ import { CloudinaryService } from './infrastructure/cloudinary/cloudinary.servic
     AdminModerationResolver,
     VerificationDocumentResolver,
     AdminUserResolver,
-    CloudinaryProvider,
-    CloudinaryService,
+    LocalStorageService,
   ],
 })
 export class AppModule {}

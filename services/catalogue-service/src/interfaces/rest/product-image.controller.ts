@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CloudinaryService, CloudinaryFolder } from '../../infrastructure/cloudinary/cloudinary.service';
+import { LocalStorageService, UploadFolder } from '../../infrastructure/local-storage/local-storage.service';
 import { HttpAuthGuard } from '../../common/auth/http-auth.guard';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { RequestUser } from '../../common/auth/jwt-payload.interface';
@@ -25,7 +25,7 @@ import { RequestUser } from '../../common/auth/jwt-payload.interface';
 export class ProductImageController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: LocalStorageService,
   ) {}
 
   @Post()
@@ -39,7 +39,7 @@ export class ProductImageController {
 
     if (!file) throw new BadRequestException('Aucun fichier reçu (champ attendu: "file")');
 
-    const uploaded = await this.cloudinary.uploadImage(file, CloudinaryFolder.PRODUCTS);
+    const uploaded = await this.storage.uploadImage(file, UploadFolder.PRODUCTS);
 
     const currentMaxPosition = await this.prisma.productImage.count({ where: { productId } });
 
@@ -68,10 +68,10 @@ export class ProductImageController {
       throw new NotFoundException('Image introuvable pour cette annonce');
     }
 
-    // On supprime d'abord côté Cloudinary : si ça échoue, on préfère garder
-    // l'entrée en base (récupérable) plutôt qu'une image orpheline chez Cloudinary
-    // sans plus aucune référence pour la retrouver et la nettoyer un jour.
-    await this.cloudinary.deleteImage(image.publicId);
+    // On supprime d'abord le fichier sur disque : si ça échoue, on préfère garder
+    // l'entrée en base (récupérable) plutôt qu'un fichier orphelin sur le volume
+    // sans plus aucune référence pour le retrouver et le nettoyer un jour.
+    await this.storage.deleteImage(image.publicId);
     await this.prisma.productImage.delete({ where: { id: imageId } });
 
     return { deleted: true };
